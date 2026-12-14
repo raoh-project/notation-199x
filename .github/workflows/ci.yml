@@ -8,6 +8,14 @@ on:
   # The PHP release runs all of this on the commit it releases before it publishes anything.
   workflow_call:
 
+# Maven keeps what it downloads under ~/.m2/repository/cached and what a build installs under
+# ~/.m2/repository/installed, so a job caches the first and never what it built itself. It is also
+# told not to fetch the list of prefixes a repository holds before resolving from it: the list only
+# lets it skip asking for what the repository lacks, and Central answers that fetch with HTTP 429 as
+# it does any other. MAVEN_ARGS is read by Maven 3.9 and later.
+env:
+  MAVEN_ARGS: -Daether.enhancedLocalRepository.split=true -Daether.remoteRepositoryFilter.prefixes=false
+
 jobs:
   java:
     runs-on: ubuntu-latest
@@ -17,7 +25,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      # The Maven the runner has, which has to be 3.9 or later for MAVEN_ARGS above to be read.
+      - name: Maven version
+        run: mvn --version
+      # A cache of this job's own, of what Maven downloaded. A key is saved once, by the first job to
+      # finish, so a key the jobs shared would keep only what that job resolved. What a job resolves
+      # is set by the POM and by the commands this workflow gives Maven, so the key hashes those; a
+      # key not found starts from the job's last cache.
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/cached
+          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
+          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
       # The inputs are the files the checksums were taken of.
       - name: Check the UCD files against their checksums
         working-directory: ucd/18.0.0
@@ -357,7 +377,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      # A cache of this job's own, as the java job's is, for the reason given there.
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/cached
+          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
+          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
       - name: The tag is the version, and the version is a release
         working-directory: java
         run: |
