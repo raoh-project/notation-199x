@@ -28,16 +28,11 @@ jobs:
       # The Maven the runner has, which has to be 3.9 or later for MAVEN_ARGS above to be read.
       - name: Maven version
         run: mvn --version
-      # A cache of this job's own, of what Maven downloaded. A key is saved once, by the first job to
-      # finish, so a key the jobs shared would keep only what that job resolved. What a job resolves
-      # is set by the POM and by the commands this workflow gives Maven, so the key hashes those; a
-      # key not found starts from the job's last cache.
-      - name: Cache the Maven repository
-        uses: actions/cache@v6
+      # Each job keeps a cache of its own of what Maven downloaded, since the jobs resolve
+      # different things, and saves it again, after its last Maven step, whenever it downloaded more.
+      - uses: ./.github/actions/maven-repository-restore
         with:
-          path: ~/.m2/repository/cached
-          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
-          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+          cache: java
       # The inputs are the files the checksums were taken of.
       - name: Check the UCD files against their checksums
         working-directory: ucd/18.0.0
@@ -65,6 +60,10 @@ jobs:
       - name: Javadoc
         working-directory: java
         run: mvn --batch-mode javadoc:javadoc
+      - if: success() || failure()
+        uses: ./.github/actions/maven-repository-save
+        with:
+          cache: java
 
   go:
     runs-on: ubuntu-latest
@@ -378,12 +377,9 @@ jobs:
           distribution: temurin
           java-version: '25'
       # A cache of this job's own, as the java job's is, for the reason given there.
-      - name: Cache the Maven repository
-        uses: actions/cache@v6
+      - uses: ./.github/actions/maven-repository-restore
         with:
-          path: ~/.m2/repository/cached
-          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
-          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+          cache: release-tag
       - name: The tag is the version, and the version is a release
         working-directory: java
         run: |
@@ -396,3 +392,7 @@ jobs:
           case "$version" in
             *-SNAPSHOT) echo "::error::$version is a snapshot, and a tag names a release"; exit 1 ;;
           esac
+      - if: success() || failure()
+        uses: ./.github/actions/maven-repository-save
+        with:
+          cache: release-tag
