@@ -17,6 +17,15 @@ env:
   MAVEN_ARGS: -Daether.enhancedLocalRepository.split=true -Daether.remoteRepositoryFilter.prefixes=false
 
 jobs:
+  # What the cache actions keep and when they save decides how often the Maven jobs ask Maven
+  # Central, so their rules are tested as code.
+  cache-actions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test what the cache actions keep and save
+        run: bash .github/actions/test-maven-repository.sh
+
   java:
     runs-on: ubuntu-latest
     steps:
@@ -29,7 +38,7 @@ jobs:
       - name: Maven version
         run: mvn --version
       # Each job keeps a cache of its own of what Maven downloaded, since the jobs resolve
-      # different things, and saves it again, after its last Maven step, whenever it downloaded more.
+      # different things, and saves it again, after its last Maven step, whenever that spares a later run a request.
       - uses: ./.github/actions/maven-repository-restore
         with:
           cache: java
@@ -376,10 +385,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      # A cache of this job's own, as the java job's is, for the reason given there.
+      # A run on a tag restores only caches saved on that tag or on main, and this job runs on
+      # tags alone, so a cache of its own would never reach the next release. It starts from the
+      # java job's, which runs on main, and saves nothing: help:evaluate fetches what that lacks.
       - uses: ./.github/actions/maven-repository-restore
         with:
-          cache: release-tag
+          cache: java
       - name: The tag is the version, and the version is a release
         working-directory: java
         run: |
@@ -392,7 +403,3 @@ jobs:
           case "$version" in
             *-SNAPSHOT) echo "::error::$version is a snapshot, and a tag names a release"; exit 1 ;;
           esac
-      - if: success() || failure()
-        uses: ./.github/actions/maven-repository-save
-        with:
-          cache: release-tag
