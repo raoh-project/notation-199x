@@ -180,10 +180,15 @@ class ARuleIsStoppedWhereItIsAskedTest {
         assertTrue(upper < 1_000_000, "uppercase made " + upper + " bytes");
     }
 
-    /** The bytes the current thread allocates while {@code work} runs. */
+    /**
+     * The bytes the current thread allocates while {@code work} runs the second time. The first run
+     * loads and initializes the classes and tables it uses, which a test run before it in the same
+     * JVM may or may not have done, and those bytes are no part of what {@code work} makes.
+     */
     static long allocatedBy(Runnable work) {
         com.sun.management.ThreadMXBean threads =
                 (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        work.run();
         long before = threads.getCurrentThreadAllocatedBytes();
         work.run();
         return threads.getCurrentThreadAllocatedBytes() - before;
